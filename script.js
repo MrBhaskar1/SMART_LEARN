@@ -98,6 +98,7 @@ function openGame(gameName) {
     document.getElementById("numberGame").style.display = "none";
     document.getElementById("mathChallenge").style.display = "none";
     document.getElementById("puzzleGame").style.display = "none";
+    document.getElementById("quizGame").style.display = "none";
 
     // Selected game open karo
     if (gameName === "abc") {
@@ -105,20 +106,24 @@ function openGame(gameName) {
         document.getElementById("abcGame").style.display = "block";
         showLetter();
 
-    } 
+    }
     else if (gameName === "math") {
 
         document.getElementById("numberGame").style.display = "block";
 
-    } 
+    }
     else if (gameName === "challenge") {
 
         document.getElementById("mathChallenge").style.display = "block";
 
     }
     else if (gameName === "puzzle") {
-    document.getElementById("puzzleGame").style.display = "block";
-    loadPuzzle();
+        document.getElementById("puzzleGame").style.display = "block";
+        loadPuzzle();
+    }
+
+    else if (gameName === "quiz") {
+        document.getElementById("quizGame").style.display = "block";
     }
 
     // Game screen par scroll karo
@@ -126,7 +131,8 @@ function openGame(gameName) {
         abc: "abcGame",
         math: "numberGame",
         challenge: "mathChallenge",
-        puzzle: "puzzleGame"
+        puzzle: "puzzleGame",
+        quiz: "quizGame"
     };
 
     document.getElementById(gameIds[gameName]).scrollIntoView({
@@ -259,7 +265,7 @@ function checkAnswer(answer, button) {
 
 const originalShowLetter = showLetter;
 
-showLetter = function() {
+showLetter = function () {
     originalShowLetter();
     renderQuiz();
 };
@@ -334,7 +340,7 @@ function speakNumber() {
 
 const previousOpenGame = openGame;
 
-openGame = function(gameName) {
+openGame = function (gameName) {
 
     if (gameName === "math") {
 
@@ -490,8 +496,9 @@ function checkMathAnswer(answer, level) {
 
 let puzzleScore = 0;
 let puzzleIndex = 0;
+let currentPuzzleSet = 1;
 
-const puzzleQuestions = [
+/* const puzzleQuestions = [
     {
         question: "Which animal is known as the King of Jungle?",
         options: ["Tiger", "Lion", "Elephant", "Bear"],
@@ -512,10 +519,20 @@ const puzzleQuestions = [
         options: ["Earth", "Mars", "Jupiter", "Venus"],
         answer: "Mars"
     }
-];
+];*/
+
 
 function loadPuzzle() {
-    let q = puzzleQuestions[puzzleIndex];
+    const currentSetQuestions = brainQuestions.filter(
+        q => q.set === currentPuzzleSet
+    );
+
+    console.log("Current Set:", currentPuzzleSet);
+    console.log("Current Set Length:", currentSetQuestions.length);
+
+    let q = currentSetQuestions[puzzleIndex];
+
+    if (!q) return;
 
     document.getElementById("puzzleQuestion").innerText = q.question;
     document.getElementById("puzzleFeedback").innerText = "";
@@ -536,11 +553,21 @@ function loadPuzzle() {
 }
 
 function checkPuzzleAnswer(answer, button) {
-    let correct = puzzleQuestions[puzzleIndex].answer;
+    const currentSetQuestions = brainQuestions.filter(q => q.set === currentPuzzleSet);
+    const correct = currentSetQuestions[puzzleIndex].answer;
+
+    if (document.querySelector("#puzzleOptions button:disabled")) {
+        return;
+    }
 
     if (answer === correct) {
         puzzleScore += 10;
-        document.getElementById("puzzleFeedback").innerText = "🎉 Correct! +10 Points";
+
+        addCoins(5);
+
+        document.getElementById("puzzleFeedback").innerText =
+            "🎉 Correct! +10 Points 🪙 +5 Coins";
+
     } else {
         document.getElementById("puzzleFeedback").innerText =
             "❌ Wrong! Correct Answer: " + correct;
@@ -553,113 +580,337 @@ function checkPuzzleAnswer(answer, button) {
     });
 }
 
+
+
 function nextPuzzle() {
+    const currentSetQuestions = brainQuestions.filter(
+        q => q.set === currentPuzzleSet
+    );
+
     puzzleIndex++;
 
-    if (puzzleIndex >= puzzleQuestions.length) {
-        puzzleIndex = 0;
+    if (puzzleIndex >= currentSetQuestions.length) {
+
+        completePuzzleSet(currentPuzzleSet, puzzleScore);
+
+        const earnedCoins = (puzzleScore / 10) * 5;
+
+        document.getElementById("puzzleQuestion").innerText = "";
+        document.getElementById("puzzleOptions").innerHTML = "";
+        document.getElementById("puzzleFeedback").innerText = "";
+
+        document.getElementById("nextPuzzleButton").style.display = "none";
+
+        document.getElementById("treasureReward").style.display = "block";
+
+        document.getElementById("rewardCoins").innerText =
+            "+" + earnedCoins + " Coins";
+
+        document.getElementById("treasureMessage").innerText = "";
+
+        return;
     }
 
     loadPuzzle();
 }
-// ===== QUIZ BATTLE GAME =====
 
+
+// OPEN TREASURE CHEST
+function openTreasureChest() {
+
+    document.querySelector(".treasure-icon").innerText = "🏆";
+
+    document.getElementById("treasureMessage").innerText =
+        "🎉 Amazing! You are a SMART LEARN Champion!";
+
+}
+
+// ===== QUIZ BATTLE ARENA =====
+
+let battleMode = "";
 let battleScore = 0;
 let battleIndex = 0;
-let battleAnswered = false;
+let battleTime = 30;
+let battleTimerInterval;
 
 const battleQuestions = [
     {
-        question: "What is the capital of India?",
-        options: ["Mumbai", "Delhi", "Kolkata", "Chennai"],
+        question: "भारत की राजधानी क्या है?",
+        options: ["Mumbai", "Delhi", "Patna", "Kolkata"],
         answer: "Delhi"
     },
     {
-        question: "How many days are there in a week?",
+        question: "एक सप्ताह में कितने दिन होते हैं?",
         options: ["5", "6", "7", "8"],
         answer: "7"
     },
     {
-        question: "Which planet is known as the Red Planet?",
+        question: "सूर्य किस दिशा से निकलता है?",
+        options: ["West", "North", "South", "East"],
+        answer: "East"
+    },
+    {
+        question: "5 × 4 कितना होता है?",
+        options: ["15", "20", "25", "30"],
+        answer: "20"
+    },
+    {
+        question: "लाल ग्रह किसे कहा जाता है?",
         options: ["Earth", "Mars", "Jupiter", "Venus"],
         answer: "Mars"
-    },
-    {
-        question: "How many colours are there in a rainbow?",
-        options: ["5", "6", "7", "8"],
-        answer: "7"
-    },
-    {
-        question: "Which animal is the largest on Earth?",
-        options: ["Elephant", "Giraffe", "Blue Whale", "Lion"],
-        answer: "Blue Whale"
     }
 ];
 
+function startBattle(mode) {
+
+    battleMode = mode;
+
+    if (mode !== "single") {
+        alert("This mode is coming soon!");
+        return;
+    }
+
+    clearInterval(battleTimerInterval);
+
+    battleScore = 0;
+    battleIndex = 0;
+    battleTime = 30;
+
+    document.getElementById("battle-modes").style.display = "none";
+    document.getElementById("battlePlayArea").style.display = "block";
+
+    document.getElementById("battleScore").innerText = battleScore;
+    document.getElementById("battleTimer").innerText = battleTime;
+
+    loadBattleQuestion();
+
+    battleTimerInterval = setInterval(function () {
+        battleTime--;
+
+        document.getElementById("battleTimer").innerText = battleTime;
+
+        if (battleTime <= 0) {
+            clearInterval(battleTimerInterval);
+            document.getElementById("battleFeedback").innerText =
+                "⏰ Time Up! Final Score: " + battleScore;
+            document.getElementById("battleOptions").innerHTML = "";
+        }
+    }, 1000);
+}
+
 function loadBattleQuestion() {
 
-    battleAnswered = false;
+    if (battleIndex >= battleQuestions.length) {
+        clearInterval(battleTimerInterval);
+        document.getElementById("battleQuestion").innerText = "Quiz Completed!";
+        document.getElementById("battleOptions").innerHTML = "";
+        document.getElementById("battleFeedback").innerText =
+            "🏆 Final Score: " + battleScore;
+        return;
+    }
 
     let q = battleQuestions[battleIndex];
 
     document.getElementById("battleQuestion").innerText = q.question;
-
     document.getElementById("battleFeedback").innerText = "";
 
     let container = document.getElementById("battleOptions");
     container.innerHTML = "";
 
-    q.options.forEach(option => {
-
+    q.options.forEach(function (option) {
         let button = document.createElement("button");
-
         button.innerText = option;
 
         button.onclick = function () {
-            checkBattleAnswer(option);
+            checkBattleAnswer(option, button);
         };
 
         container.appendChild(button);
-
     });
 }
 
-function checkBattleAnswer(answer) {
+function checkBattleAnswer(answer, button) {
 
-    if (battleAnswered) return;
+    if (battleTime <= 0) return;
 
-    battleAnswered = true;
+    document.querySelectorAll("#battleOptions button").forEach(btn => {
+        btn.disabled = true;
+    });
 
     let correct = battleQuestions[battleIndex].answer;
 
     if (answer === correct) {
-
         battleScore += 10;
-
         document.getElementById("battleFeedback").innerText =
-            "🎉 Correct Answer! +10 Points";
-
+            "🎉 Correct! +10 Points";
     } else {
-
         document.getElementById("battleFeedback").innerText =
-            "❌ Wrong Answer! Correct: " + correct;
-
+            "❌ Wrong! Correct Answer: " + correct;
     }
 
     document.getElementById("battleScore").innerText = battleScore;
-
-    document.querySelectorAll("#battleOptions button").forEach(button => {
-        button.disabled = true;
-    });
 }
 
 function nextBattleQuestion() {
+    if (battleTime <= 0) return;
 
     battleIndex++;
-
-    if (battleIndex >= battleQuestions.length) {
-        battleIndex = 0;
-    }
-
     loadBattleQuestion();
 }
+console.log(
+    "Set 1 Questions:",
+    brainQuestions.filter(q => q.set === 1).length
+);
+
+// ===== BRAIN PUZZLE ADVENTURE SYSTEM =====
+
+// OPEN WORLD AND SHOW AVAILABLE SETS
+function openPuzzleWorld(startSet, endSet) {
+
+    const map = document.getElementById("adventureMap");
+    const selection = document.getElementById("puzzleSetSelection");
+    const playArea = document.getElementById("puzzlePlayArea");
+
+    map.style.display = "none";
+    playArea.style.display = "none";
+    selection.style.display = "block";
+
+    const worldNames = {
+        1: "🌳 Jungle World",
+        11: "🌊 Ocean World",
+        21: "🚀 Space World",
+        31: "🏰 Magic Kingdom",
+        41: "🦖 Dinosaur Land"
+    };
+
+    document.getElementById("selectedWorldTitle").innerText =
+        worldNames[startSet] + " - Choose Your Mission";
+
+    const container = document.getElementById("puzzleSetCards");
+    container.innerHTML = "";
+
+    for (let setNo = startSet; setNo <= endSet; setNo++) {
+
+        const questions = brainQuestions.filter(q => q.set === setNo);
+
+        if (questions.length === 0) continue;
+
+        const card = document.createElement("button");
+        card.className = "puzzle-set-card";
+
+        const isCompleted = puzzleProgress.completedSets.includes(setNo);
+        const bestScore = puzzleProgress.bestScores[setNo] || 0;
+
+        card.innerHTML = `
+    ${isCompleted ? "🏆" : "🎁"} Set ${setNo}
+    <br>
+    <small>${questions.length} Questions</small>
+    <br>
+    <small>${isCompleted ? "✅ Completed" : "🌟 Not Completed"}</small>
+    <br>
+    <small>⭐ Best Score: ${bestScore}</small>
+`;
+
+
+        card.onclick = function () {
+            startPuzzleSet(setNo);
+        };
+
+        container.appendChild(card);
+    }
+
+    if (container.innerHTML === "") {
+        container.innerText = "🚧 Missions coming soon!";
+    }
+}
+
+
+// START SELECTED SET
+function startPuzzleSet(setNo) {
+
+    currentPuzzleSet = setNo;
+    puzzleIndex = 0;
+    puzzleScore = 0;
+
+    document.getElementById("puzzleScore").innerText = puzzleScore;
+
+    document.getElementById("adventureMap").style.display = "none";
+    document.getElementById("puzzleSetSelection").style.display = "none";
+    document.getElementById("puzzlePlayArea").style.display = "block";
+
+    loadPuzzle();
+}
+
+
+// BACK TO WORLD MAP
+function backToAdventureMap() {
+
+    document.getElementById("adventureMap").style.display = "block";
+    document.getElementById("puzzleSetSelection").style.display = "none";
+    document.getElementById("puzzlePlayArea").style.display = "none";
+}
+
+
+// BACK TO SET SELECTION
+function backToSetSelection() {
+
+    document.getElementById("adventureMap").style.display = "none";
+    document.getElementById("puzzleSetSelection").style.display = "block";
+    document.getElementById("puzzlePlayArea").style.display = "none";
+}
+
+let puzzleProgress = JSON.parse(
+    localStorage.getItem("smartLearnPuzzleProgress")
+) || {
+    completedSets: [],
+    bestScores: {}
+};
+
+function savePuzzleProgress() {
+    localStorage.setItem(
+        "smartLearnPuzzleProgress",
+        JSON.stringify(puzzleProgress)
+    );
+}
+
+function completePuzzleSet(setNo, score) {
+
+    if (!puzzleProgress.completedSets.includes(setNo)) {
+        puzzleProgress.completedSets.push(setNo);
+    }
+
+    const oldBestScore = puzzleProgress.bestScores[setNo] || 0;
+
+    if (score > oldBestScore) {
+        puzzleProgress.bestScores[setNo] = score;
+    }
+
+    savePuzzleProgress();
+}
+
+/* ===== TOTAL COIN SYSTEM ===== */
+
+let totalCoins = Number(
+    localStorage.getItem("smartLearnTotalCoins")
+) || 0;
+
+function updateCoinDisplay() {
+    const coinElement = document.getElementById("totalCoins");
+
+    if (coinElement) {
+        coinElement.innerText = totalCoins;
+    }
+}
+
+function addCoins(amount) {
+    totalCoins += amount;
+
+    localStorage.setItem(
+        "smartLearnTotalCoins",
+        totalCoins
+    );
+
+    updateCoinDisplay();
+}
+
+document.addEventListener("DOMContentLoaded", updateCoinDisplay);
